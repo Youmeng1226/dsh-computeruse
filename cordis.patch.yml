@@ -1,0 +1,8 @@
+# dsh-computeruse bundle layer: mount the plugin into the profile tree.
+- insert:
+    - id: computeruse
+      name: dsh-computeruse
+      config:
+        enabled: true
+        humanize: true
+        defaultScale: 0.5

@@ -1,0 +1,64 @@
+{
+  "name": "dsh-computeruse",
+  "version": "0.2.0",
+  "description": "DSH plugin: drive the real desktop like a human — read the screen, then move/click/type — with a settings panel and an on-screen activity HUD.",
+  "private": true,
+  "type": "module",
+  "main": "lib/index.js",
+  "exports": {
+    ".": "./lib/index.js",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "files": [
+    "lib",
+    "client.js",
+    "scripts",
+    "tests",
+    "tools",
+    "cordis.patch.yml",
+    "README.md",
+    "LICENSE"
+  ],
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "computer-use",
+    "desktop-automation",
+    "win32",
+    "koffi",
+    "screen-capture",
+    "hud",
+    "agent"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Youmeng1226/dsh-computeruse.git"
+  },
+  "homepage": "https://github.com/Youmeng1226/dsh-computeruse#readme",
+  "bugs": {
+    "url": "https://github.com/Youmeng1226/dsh-computeruse/issues"
+  },
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots"
+      ]
+    }
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "^4.0.1",
+    "@deepseek-ai/dsh-tools": "^0.2.0-rc.2",
+    "@deepseek-ai/dsh-system-prompt": "^0.2.0-rc.2",
+    "@deepseek-ai/dsh-attachment": "^0.2.0-rc.2"
+  },
+  "license": "MIT"
+}
