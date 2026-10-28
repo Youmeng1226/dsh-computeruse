@@ -160,6 +160,35 @@ window.__ModuleLoader__.load({ id: "dsh-computeruse", factory: (require) => {
 		mono: { font: "11px/1.45 ui-monospace, Consolas, monospace", color: C.dim, whiteSpace: "pre-wrap", wordBreak: "break-all" },
 	};
 
+	/* ------------------------------------------------------------- error guard */
+
+	const ReactComponent = react.Component;
+	const OverlayBoundary =
+		typeof ReactComponent === "function"
+			? class OverlayBoundary extends ReactComponent {
+				constructor(props) {
+					super(props);
+					this.state = { failed: false };
+				}
+				static getDerivedStateFromError() {
+					return { failed: true };
+				}
+				componentDidCatch(error) {
+					try {
+						console.warn("[dsh-computeruse] overlay crashed:", error);
+					} catch { /* ignore */ }
+				}
+				render() {
+					return this.state.failed ? null : this.props.children;
+				}
+			}
+			: null;
+
+	/** Render children, or nothing when that subtree throws — one widget must not hide the other. */
+	function Safe(props) {
+		return OverlayBoundary ? h(OverlayBoundary, null, props.children) : props.children;
+	}
+
 	/* ------------------------------------------------------------------ state */
 
 	/** Human-readable byte size for the screenshot folder readout. */
@@ -195,18 +224,61 @@ window.__ModuleLoader__.load({ id: "dsh-computeruse", factory: (require) => {
 
 	/* ------------------------------------------------------------- status bar */
 
+	const STRIP_KEY = "dsh-computeruse.strip.hidden";
+	const stripListeners = new Set();
+	let stripHidden = false;
+	try {
+		stripHidden = window.localStorage.getItem(STRIP_KEY) === "1";
+	} catch { /* 隐私模式 */ }
+
+	function setStripHidden(hidden) {
+		stripHidden = !!hidden;
+		try {
+			window.localStorage.setItem(STRIP_KEY, hidden ? "1" : "0");
+		} catch { /* ignore */ }
+		for (const listener of stripListeners) listener(stripHidden);
+	}
+
+	function useStripHidden() {
+		const [hidden, setLocal] = useState(stripHidden);
+		useEffect(() => {
+			stripListeners.add(setLocal);
+			return () => stripListeners.delete(setLocal);
+		}, []);
+		return [hidden, setStripHidden];
+	}
+
+	/** How long the finished line stays visible after an action ends. */
+	const STRIP_LINGER_MS = 3000;
+
 	function StatusStrip() {
 		const { data } = useSnapshot(1200);
-		if (!data) return null;
+		const [hidden] = useStripHidden();
+		// Re-render on a local clock so the strip disappears even when nothing else changes.
+		const [, tick] = useState(0);
+		useEffect(() => {
+			const timer = setInterval(() => tick((value) => value + 1), 700);
+			return () => clearInterval(timer);
+		}, []);
+
+		if (hidden || !data) return null;
+		if (data.config && data.config.enabled === false) return null;
+
 		const status = data.status || {};
 		const current = status.current;
 		const last = (status.entries || [])[0];
-		const line = current ? current.text : last ? last.summary : "";
+		if (!current && !last) return null;
+
+		const finishedAt = last ? Date.parse(last.at) + Number(last.ms || 0) : 0;
+		const recentlyFinished = !current && finishedAt > 0 && Date.now() - finishedAt < STRIP_LINGER_MS;
+		if (!current && !recentlyFinished) return null;
+
+		// Prefer the Chinese action lines; fall back to the English execution summary.
+		const line = current ? current.text : (last.text || last.summary || "");
 		if (!line) return null;
-		const level = current ? "action" : (last && last.ok === false ? "error" : "done");
-		const color = level === "action" ? C.accent : level === "error" ? C.bad : C.ok;
-		const show = data.config && data.config.enabled !== false;
-		if (!show) return null;
+		const failed = !current && last && last.ok === false;
+		const color = current ? C.accent : failed ? C.bad : C.ok;
+
 		return h(Portal, null,
 			h("div", { style: S.statusStrip, title: "dsh-computeruse 正在做的事" },
 				h("span", { style: Object.assign({}, S.dot, { background: color, boxShadow: "0 0 10px " + color }) }),
@@ -332,6 +404,8 @@ window.__ModuleLoader__.load({ id: "dsh-computeruse", factory: (require) => {
 		const [note, setNote] = useState("");
 		const busyRef = useRef(false);
 		const queueRef = useRef([]);
+		// Every hook must run before the early return below, or React unmounts the whole slot.
+		const [stripOff, setStripOff] = useStripHidden();
 		const placement = panelPlacement(props.anchor);
 		const panelStyle = Object.assign({}, S.panel, placement);
 
@@ -419,6 +493,12 @@ window.__ModuleLoader__.load({ id: "dsh-computeruse", factory: (require) => {
 				h(Slider, { label: "不透明度", min: 0.3, max: 1, step: 0.02, value: hudCfg.opacity, onChange: (v) => setHud("opacity", v), format: (v) => Math.round(v * 100) + "%" }),
 				h(Slider, { label: "宽度", min: 420, max: 1800, step: 20, value: hudCfg.width, onChange: (v) => setHud("width", v), format: (v) => v + "px" }),
 				h(Slider, { label: "完成后停留", min: 400, max: 12000, step: 100, value: hudCfg.lingerMs, onChange: (v) => setHud("lingerMs", v), format: (v) => (v / 1000).toFixed(1) + "s" }),
+				h(Toggle, {
+					label: "页面顶部状态条",
+					hint: "执行时在页面顶部显示一行，结束 3 秒后自动消失",
+					value: !stripOff,
+					onChange: (v) => setStripOff(!v),
+				}),
 				h("div", { style: { display: "flex", gap: 8, marginTop: 8 } },
 					h("button", { style: S.btnAccent, onClick: () => patch({ action: "hud-test" }, "已发送自检") }, "HUD 自检"),
 					h("button", { style: S.btn, onClick: () => patch({ action: "hud-hide" }, "已隐藏") }, "隐藏 HUD"),
@@ -626,7 +706,10 @@ window.__ModuleLoader__.load({ id: "dsh-computeruse", factory: (require) => {
 			name: "shell.overlay",
 			id: "dsh-computeruse-panel",
 			order: 60,
-		}, () => h(react.Fragment, null, h(StatusStrip), h(Launcher))));
+		}, () => h(react.Fragment, null,
+			h(Safe, null, h(StatusStrip)),
+			h(Safe, null, h(Launcher)),
+		)));
 	}
 
 	exports.name = name;
