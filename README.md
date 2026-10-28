@@ -157,6 +157,7 @@ DSH 页面里还有一条同源信息（`shell.overlay` 渲染，跟着页面走
 | `scale` | 0.1–1 缩放，默认取配置里的 `defaultScale` |
 | `format` | `png` / `jpeg`，默认取配置 |
 | `annotateCursor` | 在鼠标位置画一个青色圆环 |
+| `grid` | 叠加坐标网格，每 N 屏幕像素一条线并标注**屏幕坐标数字**（传 `1` 用默认 100px）。点小目标前必用，把"目测"变成"读数" |
 | `save` | 额外存一份到 `~/.dsh/computeruse/shots` |
 | `listWindows` | 附带可见窗口清单（标题 / hwnd / 尺寸 / 位置 / 进程） |
 
